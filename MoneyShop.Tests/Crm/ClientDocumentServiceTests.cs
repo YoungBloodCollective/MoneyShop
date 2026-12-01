@@ -32,4 +32,24 @@ public class ClientDocumentServiceTests
         Assert.True(docs.Delete(bank.Id));
         Assert.Single(docs.List(BothUser));
     }
+
+    [Fact]
+    public void A_folder_the_broker_names_keeps_its_name_apart_from_the_bank()
+    {
+        var (_, db) = Build();
+        var docs = new ClientDocumentService(db);
+
+        var own = docs.Add(BothUser, ClientDocumentFolders.Propriu, "  Fluturași de salariu ", "fluturas.pdf", "application/pdf", new byte[] { 1 }, 5);
+        var bank = docs.Add(BothUser, ClientDocumentFolders.Banca, "ING Bank", "fisa.pdf", "application/pdf", new byte[] { 2 }, 5);
+
+        Assert.Equal("Fluturași de salariu", own.FolderName);
+        Assert.Null(own.BankName);
+        Assert.Equal("ING Bank", bank.BankName);
+        Assert.Null(bank.FolderName);
+
+        var listed = docs.List(BothUser).Single(d => d.Id == own.Id);
+        Assert.Equal(ClientDocumentFolders.Propriu, listed.Folder);
+        Assert.Equal("Fluturași de salariu", listed.FolderName);
+        Assert.Null(listed.BankName);
+    }
 }

@@ -9,7 +9,7 @@ namespace MoneyShop.Api.Controllers
 {
     /// <summary>
     /// The client's folder in the CRM: the broker uploads documents (income certificates, bank forms,
-    /// statements…) into a folder (Acord, Venituri, Biroul de Credit, a bank, Altele), opens and
+    /// statements…) into a folder (Acord, Venituri, Biroul de Credit, a bank, Altele or one they name), opens and
     /// deletes them. Every open and delete is recorded in the audit log.
     /// </summary>
     [ApiController]
@@ -54,13 +54,14 @@ namespace MoneyShop.Api.Controllers
         [HttpPost("clients/{userId:int}/documents")]
         [Consumes("multipart/form-data")]
         [RequestSizeLimit(25_000_000)]
-        public async Task<IActionResult> Upload(int userId, IFormFile file, [FromForm] string? folder, [FromForm] string? bankName)
+        public async Task<IActionResult> Upload(int userId, IFormFile file, [FromForm] string? folder, [FromForm] string? bankName, [FromForm] string? folderName)
         {
             if (!_crm.IsClientVisible(userId)) return NotFound("Clientul nu există sau nu îți este atribuit.");
             if (file == null || file.Length == 0) return BadRequest("Niciun fișier încărcat.");
             if (file.Length > MaxBytes) return BadRequest("Fișierul depășește 20 MB.");
             if (folder == null || !ClientDocumentFolders.All.Contains(folder)) return BadRequest("Alege dosarul.");
             if (folder == ClientDocumentFolders.Banca && string.IsNullOrWhiteSpace(bankName)) return BadRequest("Alege banca.");
+            if (folder == ClientDocumentFolders.Propriu && string.IsNullOrWhiteSpace(folderName)) return BadRequest("Scrie numele dosarului.");
 
             var ext = Path.GetExtension(file.FileName ?? string.Empty);
             if (!AllowedTypes.TryGetValue(ext, out var mime))
@@ -73,9 +74,9 @@ namespace MoneyShop.Api.Controllers
                 content = ms.ToArray();
             }
 
-            var doc = _documents.Add(userId, folder, bankName, Path.GetFileName(file.FileName ?? "document"), mime, content, ActorId());
+            var doc = _documents.Add(userId, folder, folder == ClientDocumentFolders.Propriu ? folderName : bankName, Path.GetFileName(file.FileName ?? "document"), mime, content, ActorId());
             _audit.Log("ClientDocument", doc.Id.ToString(), "uploaded",
-                newValue: new { userId, folder, doc.BankName, doc.FileSize }, reason: "crm_client_folder");
+                newValue: new { userId, folder, doc.BankName, doc.FolderName, doc.FileSize }, reason: "crm_client_folder");
             return Ok(doc, "Document încărcat");
         }
 

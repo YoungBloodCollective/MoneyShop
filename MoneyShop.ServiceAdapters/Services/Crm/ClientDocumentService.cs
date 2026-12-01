@@ -31,7 +31,8 @@ namespace MoneyShop.ServiceAdapters.Services.Crm
                     Id = d.Id,
                     UserId = d.UserId,
                     Folder = d.Folder,
-                    BankName = d.BankName,
+                    BankName = d.Folder == ClientDocumentFolders.Banca ? d.BankName : null,
+                    FolderName = d.Folder == ClientDocumentFolders.Propriu ? d.BankName : null,
                     FileName = d.FileName,
                     MimeType = d.MimeType,
                     FileSize = d.FileSize,
@@ -39,14 +40,14 @@ namespace MoneyShop.ServiceAdapters.Services.Crm
                 })
                 .ToList();
 
-        public ClientDocumentInfo Add(int userId, string folder, string? bankName, string fileName, string mimeType, byte[] content, int? uploadedByUserId)
+        public ClientDocumentInfo Add(int userId, string folder, string? name, string fileName, string mimeType, byte[] content, int? uploadedByUserId)
         {
             var doc = new ClientDocument
             {
                 BrokerProfileId = OwnerFor(userId),
                 UserId = userId,
                 Folder = folder,
-                BankName = folder == ClientDocumentFolders.Banca ? Trim(bankName, 100) : null,
+                BankName = ClientDocumentFolders.IsNamed(folder) ? Trim(name, 100) : null,
                 FileName = Trim(fileName, 255) ?? "document",
                 MimeType = Trim(mimeType, 100) ?? "application/octet-stream",
                 FileSize = content.LongLength,
@@ -61,7 +62,8 @@ namespace MoneyShop.ServiceAdapters.Services.Crm
                 Id = doc.Id,
                 UserId = doc.UserId,
                 Folder = doc.Folder,
-                BankName = doc.BankName,
+                BankName = doc.Folder == ClientDocumentFolders.Banca ? doc.BankName : null,
+                FolderName = doc.Folder == ClientDocumentFolders.Propriu ? doc.BankName : null,
                 FileName = doc.FileName,
                 MimeType = doc.MimeType,
                 FileSize = doc.FileSize,

@@ -143,11 +143,12 @@ export const crmApi = {
     const { data } = await apiClient.get<ClientDocumentInfo[]>(`/crm/clients/${userId}/documents`);
     return data;
   },
-  async uploadDocument(userId: number, file: File, folder: string, bankName?: string): Promise<ClientDocumentInfo> {
+  /** `name` is the bank for BANCA and the folder's name for PROPRIU. */
+  async uploadDocument(userId: number, file: File, folder: string, name?: string): Promise<ClientDocumentInfo> {
     const fd = new FormData();
     fd.append('file', file);
     fd.append('folder', folder);
-    if (bankName) fd.append('bankName', bankName);
+    if (name) fd.append(folder === 'PROPRIU' ? 'folderName' : 'bankName', name);
     const { data } = await apiClient.post<ClientDocumentInfo>(`/crm/clients/${userId}/documents`, fd);
     return data;
   },

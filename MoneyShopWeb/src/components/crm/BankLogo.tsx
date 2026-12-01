@@ -13,6 +13,8 @@ const LOGOS: [RegExp, string][] = [
   [/exim/i, 'exim.png'],
   [/patria/i, 'patria-logo.svg'],
   [/^cec/i, 'cec-logo.svg'],
+  [/intesa/i, 'intesa.png'],
+  [/^tbi/i, 'tbi.png'],
 ];
 
 function logoFor(bank: string): string | null {
