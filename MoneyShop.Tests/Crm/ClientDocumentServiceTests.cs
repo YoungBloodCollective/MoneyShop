@@ -52,4 +52,29 @@ public class ClientDocumentServiceTests
         Assert.Equal("Fluturași de salariu", listed.FolderName);
         Assert.Null(listed.BankName);
     }
+
+    [Fact]
+    public void Renaming_keeps_the_extension_and_the_content_and_stays_within_the_brokers_scope()
+    {
+        var (_, db) = Build();
+        var docs = new ClientDocumentService(db);
+        var doc = docs.Add(BothUser, ClientDocumentFolders.Venituri, null, "scan0001.pdf", "application/pdf", new byte[] { 7, 8, 9 }, 5);
+
+        Assert.Equal("Fluturaș octombrie.pdf", docs.Rename(doc.Id, "  Fluturaș octombrie ")!.FileName);
+        Assert.Equal("Fluturaș noiembrie.pdf", docs.Rename(doc.Id, "Fluturaș noiembrie.PDF")!.FileName);
+        Assert.Equal("dir..x.pdf", docs.Rename(doc.Id, "../dir/../x")!.FileName);
+        Assert.Null(docs.Rename(doc.Id, " / "));
+
+        db.ChangeTracker.Clear();
+        Assert.Equal("Adeverință venit.pdf", docs.Rename(doc.Id, "Adeverință venit")!.FileName);
+        db.ChangeTracker.Clear();
+        Assert.Equal(new byte[] { 7, 8, 9 }, docs.Get(doc.Id)!.Content);
+        Assert.Equal("Adeverință venit.pdf", docs.List(BothUser).Single().FileName);
+
+        db.BrokerScopeId = OtherBrokerId;
+        Assert.Null(docs.Rename(doc.Id, "altceva"));
+        db.BrokerScopeId = BrokerId;
+        db.ChangeTracker.Clear();
+        Assert.Equal("Adeverință venit.pdf", docs.List(BothUser).Single().FileName);
+    }
 }

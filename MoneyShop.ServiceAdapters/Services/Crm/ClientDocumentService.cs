@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using MoneyShop.DomainModel.Entities;
@@ -57,7 +58,53 @@ namespace MoneyShop.ServiceAdapters.Services.Crm
             };
             _context.ClientDocuments.Add(doc);
             _context.SaveChanges();
-            return new ClientDocumentInfo
+            return ToInfo(doc);
+        }
+
+        public ClientDocumentInfo? Rename(int documentId, string? fileName)
+        {
+            var doc = _context.ClientDocuments.AsNoTracking()
+                .Where(d => d.Id == documentId)
+                .Select(d => new ClientDocument
+                {
+                    Id = d.Id, BrokerProfileId = d.BrokerProfileId, UserId = d.UserId, Folder = d.Folder, BankName = d.BankName,
+                    FileName = d.FileName, MimeType = d.MimeType, FileSize = d.FileSize, Content = Array.Empty<byte>(),
+                    UploadedByUserId = d.UploadedByUserId, CreatedAt = d.CreatedAt,
+                })
+                .FirstOrDefault();
+            if (doc == null) return null;
+            var name = CleanName(fileName, Path.GetExtension(doc.FileName));
+            if (name == null) return null;
+            doc.FileName = name;
+            var tracked = _context.ClientDocuments.Local.FirstOrDefault(d => d.Id == documentId);
+            if (tracked != null)
+            {
+                tracked.FileName = name;
+                _context.SaveChanges();
+                return ToInfo(doc);
+            }
+            _context.ClientDocuments.Attach(doc);
+            _context.Entry(doc).Property(d => d.FileName).IsModified = true;
+            _context.SaveChanges();
+            _context.Entry(doc).State = EntityState.Detached;
+            return ToInfo(doc);
+        }
+
+        /// <summary>The name without path or reserved characters, with the original extension; null when nothing is left.</summary>
+        internal static string? CleanName(string? fileName, string extension)
+        {
+            var invalid = Path.GetInvalidFileNameChars().Concat(new[] { '\\', '/', ':', '*', '?', '"', '<', '>', '|' }).ToHashSet();
+            var cleaned = new string((fileName ?? string.Empty).Where(c => !invalid.Contains(c) && !char.IsControl(c)).ToArray()).Trim().Trim('.').Trim();
+            if (!string.IsNullOrEmpty(extension) && cleaned.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                cleaned = cleaned.Substring(0, cleaned.Length - extension.Length).TrimEnd();
+            if (cleaned.Length == 0) return null;
+            var max = 255 - extension.Length;
+            if (cleaned.Length > max) cleaned = cleaned.Substring(0, max).TrimEnd();
+            return cleaned + extension;
+        }
+
+        private static ClientDocumentInfo ToInfo(ClientDocument doc) =>
+            new ClientDocumentInfo
             {
                 Id = doc.Id,
                 UserId = doc.UserId,
@@ -69,7 +116,6 @@ namespace MoneyShop.ServiceAdapters.Services.Crm
                 FileSize = doc.FileSize,
                 CreatedAt = doc.CreatedAt,
             };
-        }
 
         public ClientDocumentFile? Get(int documentId) =>
             _context.ClientDocuments.AsNoTracking()

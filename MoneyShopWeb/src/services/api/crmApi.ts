@@ -156,6 +156,11 @@ export const crmApi = {
     const { data } = await apiClient.get(`/crm/documents/${documentId}`, { responseType: 'blob' });
     return data as Blob;
   },
+  /** Renames the broker's own upload; the extension is kept. */
+  async renameDocument(documentId: number, fileName: string): Promise<ClientDocumentInfo> {
+    const { data } = await apiClient.put<ClientDocumentInfo>(`/crm/documents/${documentId}/name`, { fileName });
+    return data;
+  },
   async deleteDocument(documentId: number): Promise<void> {
     await apiClient.delete(`/crm/documents/${documentId}`);
   },
