@@ -344,15 +344,15 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Folder className="h-4 w-4 text-brand-primary" />
-          <h2 className="text-sm font-semibold text-slate-800">Dosarul clientului ({total})</h2>
+          <h2 className="whitespace-nowrap text-sm font-semibold text-slate-800">Dosarul clientului ({total})</h2>
         </div>
         {!adding && (
           <div className="flex items-center gap-1.5">
-            <button type="button" onClick={() => setAdding('own')} className={btn}><FolderPlus className="h-3.5 w-3.5" /> Dosar nou</button>
-            <button type="button" onClick={() => setAdding('bank')} className={btn}><Landmark className="h-3.5 w-3.5" /> Bancă</button>
+            <button type="button" onClick={() => setAdding('own')} className={`${btn} whitespace-nowrap`}><FolderPlus className="h-3.5 w-3.5" /> Dosar nou</button>
+            <button type="button" onClick={() => setAdding('bank')} className={`${btn} whitespace-nowrap`}><Landmark className="h-3.5 w-3.5" /> Bancă</button>
           </div>
         )}
       </div>
@@ -412,7 +412,7 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
                   <ul className="divide-y divide-slate-100">
                     {f.items.map(item => (
                       <li key={item.key} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <div className="flex w-full min-w-0 items-center gap-2.5 sm:w-auto sm:flex-1">
                           {item.load && (
                             <span
                               draggable
@@ -436,6 +436,7 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
                                 value={renaming.value}
                                 maxLength={200}
                                 disabled={renaming.saving}
+                                onFocus={e => e.currentTarget.select()}
                                 onChange={e => setRenaming({ ...renaming, value: e.target.value })}
                                 onKeyDown={e => { if (e.key === 'Escape') setRenaming(null); }}
                                 aria-label="Numele nou al fișierului"
@@ -450,14 +451,14 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
                               </button>
                             </form>
                           ) : (
-                            <div className="min-w-0" onDoubleClick={() => startRename(item)} title={item.documentId ? 'Dublu-clic ca să redenumești' : undefined}>
-                              <div className="truncate text-sm font-medium text-slate-700">{item.title}</div>
+                            <div className="min-w-0" onDoubleClick={() => startRename(item)}>
+                              <div className="truncate text-sm font-medium text-slate-700" title={item.title}>{item.title}</div>
                               <div className="truncate text-xs text-slate-400">{item.sub}</div>
                             </div>
                           )}
                         </div>
                         {item.load && !(renaming && renaming.id === item.documentId) && (
-                          <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="ml-auto flex shrink-0 items-center gap-1.5">
                             <button type="button" onClick={() => onPreview({ title: item.title, fileName: item.fileName ?? item.title, mimeType: item.mimeType ?? 'application/octet-stream', load: item.load! })} className={btn}>
                               <Eye className="h-3.5 w-3.5" /> Vezi
                             </button>
@@ -495,7 +496,7 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
           );
         })}
       </ul>
-      <p className="mt-2 text-xs text-slate-400">PDF, poze (și din camera telefonului), Word sau Excel, până la 20 MB fiecare. Pe calculator poți trage fișierele direct peste un dosar sau le copiezi și le lipești (Ctrl+V) în dosarul deschis.</p>
+      <p className="mt-2 text-xs text-slate-400">PDF, poze (și din camera telefonului), Word sau Excel, până la 20 MB fiecare.<span className="hidden md:inline"> Pe calculator poți trage fișierele direct peste un dosar sau le copiezi și le lipești (Ctrl+V) în dosarul deschis.</span></p>
     </div>
   );
 }
