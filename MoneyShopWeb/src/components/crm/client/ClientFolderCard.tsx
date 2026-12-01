@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ChevronDown, Download, Eye, FileText, Folder, FolderPlus, GripVertical, Landmark, Loader2, Trash2, Upload } from 'lucide-react';
+import { Check, ChevronDown, Download, Eye, FileText, Folder, FolderPlus, GripVertical, Landmark, Loader2, Pencil, Trash2, Upload, X } from 'lucide-react';
 import { crmApi } from '@/services/api/crmApi';
 import { acordApi } from '@/services/api/acordApi';
 import { apiErrorMessage } from '@/services/api/brokersApi';
@@ -35,6 +35,10 @@ const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.xls,.xlsx,applicati
 
 const size = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 const nameKey = (name: string) => name.trim().toLowerCase();
+const splitExt = (name: string) => {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? { base: name.slice(0, dot), ext: name.slice(dot) } : { base: name, ext: '' };
+};
 const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
@@ -86,6 +90,7 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
   const [newName, setNewName] = useState('');
   const [catalogBanks, setCatalogBanks] = useState<string[]>([]);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ id: number; value: string; ext: string; saving: boolean } | null>(null);
   const dragUrls = useRef(new Map<string, string>());
 
   useEffect(() => {
@@ -291,6 +296,27 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
     }
   };
 
+  const startRename = (item: FolderItem) => {
+    if (!item.documentId) return;
+    const { base, ext } = splitExt(item.fileName ?? item.title);
+    setRenaming({ id: item.documentId, value: base, ext, saving: false });
+  };
+
+  const saveRename = async () => {
+    if (!renaming || renaming.saving) return;
+    const value = renaming.value.trim();
+    if (!value) { toast.error('Scrie numele fișierului.'); return; }
+    setRenaming({ ...renaming, saving: true });
+    try {
+      const doc = await crmApi.renameDocument(renaming.id, value);
+      setUploads(prev => prev.map(u => (u.id === doc.id ? doc : u)));
+      setRenaming(null);
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Nu am putut redenumi documentul'));
+      setRenaming(r => (r ? { ...r, saving: false } : r));
+    }
+  };
+
   const download = async (item: FolderItem) => {
     if (!item.load) return;
     try {
@@ -386,7 +412,7 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
                   <ul className="divide-y divide-slate-100">
                     {f.items.map(item => (
                       <li key={item.key} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                        <div className="flex min-w-0 items-center gap-2.5">
+                        <div className="flex min-w-0 flex-1 items-center gap-2.5">
                           {item.load && (
                             <span
                               draggable
@@ -400,12 +426,37 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
                             </span>
                           )}
                           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-slate-500 ring-1 ring-slate-100"><FileText className="h-4 w-4" /></div>
-                          <div className="min-w-0">
-                            <div className="truncate text-sm font-medium text-slate-700">{item.title}</div>
-                            <div className="truncate text-xs text-slate-400">{item.sub}</div>
-                          </div>
+                          {renaming && renaming.id === item.documentId ? (
+                            <form
+                              onSubmit={e => { e.preventDefault(); void saveRename(); }}
+                              className="flex min-w-0 flex-1 items-center gap-1.5"
+                            >
+                              <input
+                                autoFocus
+                                value={renaming.value}
+                                maxLength={200}
+                                disabled={renaming.saving}
+                                onChange={e => setRenaming({ ...renaming, value: e.target.value })}
+                                onKeyDown={e => { if (e.key === 'Escape') setRenaming(null); }}
+                                aria-label="Numele nou al fișierului"
+                                className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm"
+                              />
+                              {renaming.ext && <span className="shrink-0 text-sm text-slate-400">{renaming.ext}</span>}
+                              <button type="submit" disabled={renaming.saving} className={`rounded-lg bg-brand-primary p-1.5 text-white disabled:opacity-60 ${FOCUS_RING}`} aria-label="Salvează numele">
+                                {renaming.saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                              </button>
+                              <button type="button" onClick={() => setRenaming(null)} className={`rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-600 ${FOCUS_RING}`} aria-label="Renunță la redenumire">
+                                <X className="h-4 w-4" />
+                              </button>
+                            </form>
+                          ) : (
+                            <div className="min-w-0" onDoubleClick={() => startRename(item)} title={item.documentId ? 'Dublu-clic ca să redenumești' : undefined}>
+                              <div className="truncate text-sm font-medium text-slate-700">{item.title}</div>
+                              <div className="truncate text-xs text-slate-400">{item.sub}</div>
+                            </div>
+                          )}
                         </div>
-                        {item.load && (
+                        {item.load && !(renaming && renaming.id === item.documentId) && (
                           <div className="flex shrink-0 items-center gap-1.5">
                             <button type="button" onClick={() => onPreview({ title: item.title, fileName: item.fileName ?? item.title, mimeType: item.mimeType ?? 'application/octet-stream', load: item.load! })} className={btn}>
                               <Eye className="h-3.5 w-3.5" /> Vezi
@@ -413,6 +464,11 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
                             <button type="button" onClick={() => download(item)} className={btn} aria-label={`Descarcă ${item.title}`}>
                               <Download className="h-3.5 w-3.5" />
                             </button>
+                            {item.documentId && (
+                              <button type="button" onClick={() => startRename(item)} className={`rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-brand-primary ${FOCUS_RING}`} aria-label={`Redenumește ${item.title}`} title="Redenumește">
+                                <Pencil className="h-4 w-4" />
+                              </button>
+                            )}
                             {item.documentId && (
                               <button type="button" onClick={() => remove(item)} className={`rounded-lg p-1.5 text-slate-300 hover:bg-white hover:text-rose-600 ${FOCUS_RING}`} aria-label={`Șterge ${item.title}`}>
                                 <Trash2 className="h-4 w-4" />

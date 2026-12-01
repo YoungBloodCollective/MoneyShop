@@ -15,6 +15,11 @@ namespace MoneyShop.ServiceInterface.Interfaces.Crm
         /// <summary>The file, when it is in the broker's scope; null otherwise.</summary>
         ClientDocumentFile? Get(int documentId);
         bool Delete(int documentId);
+        /// <summary>
+        /// Gives the document a new file name, keeping its extension when the new name has none or another one.
+        /// Null when the document is not in the broker's scope or the name is empty.
+        /// </summary>
+        ClientDocumentInfo? Rename(int documentId, string? fileName);
     }
 
     public static class ClientDocumentFolders

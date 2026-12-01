@@ -91,6 +91,22 @@ namespace MoneyShop.Api.Controllers
             return File(file.Content, file.MimeType, file.FileName);
         }
 
+        [HttpPut("documents/{documentId:int}/name")]
+        public IActionResult Rename(int documentId, [FromBody] RenameInput input)
+        {
+            if (string.IsNullOrWhiteSpace(input?.FileName)) return BadRequest("Scrie numele fișierului.");
+            var doc = _documents.Rename(documentId, input.FileName);
+            if (doc == null) return NotFound("Documentul nu există.");
+            _audit.Log("ClientDocument", documentId.ToString(), "renamed",
+                newValue: new { doc.FileName }, reason: "crm_client_folder");
+            return Ok(doc, "Document redenumit");
+        }
+
+        public class RenameInput
+        {
+            public string? FileName { get; set; }
+        }
+
         [HttpDelete("documents/{documentId:int}")]
         public IActionResult Delete(int documentId)
         {
