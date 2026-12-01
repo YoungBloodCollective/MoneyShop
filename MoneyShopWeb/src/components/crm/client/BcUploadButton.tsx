@@ -1,23 +1,18 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import toast from 'react-hot-toast';
 import axios from 'axios';
-import { UploadCloud } from 'lucide-react';
 import { crmApi } from '@/services/api/crmApi';
-import { FOCUS_RING } from '@/pages/crm/crmHelpers';
+import { FileDropZone } from './FileDropZone';
 
-/** The broker uploads the client's Biroul de Credit report (PDF); it is read automatically. */
+/** The broker uploads the client's Biroul de Credit report (PDF), by picking it or dropping it; it is read automatically. */
 export function BcUploadButton({ userId, hasReport, onUploaded }: {
   userId: number;
   hasReport: boolean;
   onUploaded: () => void;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
-  const onPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const upload = async ([file]: File[]) => {
     if (!/\.pdf$/i.test(file.name)) { toast.error('Raportul BC trebuie să fie PDF.'); return; }
     setBusy(true);
     try {
@@ -34,16 +29,13 @@ export function BcUploadButton({ userId, hasReport, onUploaded }: {
   };
 
   return (
-    <>
-      <input ref={inputRef} type="file" accept=".pdf,application/pdf" className="hidden" onChange={onPick} />
-      <button
-        onClick={() => inputRef.current?.click()}
-        disabled={busy}
-        className={`flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 py-2.5 text-sm font-medium text-slate-600 hover:border-brand-primary hover:text-brand-primary disabled:opacity-50 ${FOCUS_RING}`}
-      >
-        <UploadCloud className="h-4 w-4" />
-        {busy ? 'Se citește raportul…' : hasReport ? 'Încarcă un raport BC mai nou' : 'Încarcă raportul BC (PDF)'}
-      </button>
-    </>
+    <FileDropZone
+      accept=".pdf,application/pdf"
+      busy={busy}
+      busyLabel="Se citește raportul…"
+      label={hasReport ? 'Încarcă un raport BC mai nou' : 'Încarcă raportul BC (PDF)'}
+      hint="sau trage PDF-ul aici"
+      onFiles={files => void upload(files)}
+    />
   );
 }

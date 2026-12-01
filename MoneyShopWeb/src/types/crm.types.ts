@@ -377,8 +377,9 @@ export interface CrmWorkBoard {
 export interface ClientDocumentInfo {
   id: number;
   userId: number;
-  folder: 'ACORD' | 'VENITURI' | 'BC' | 'BANCA' | 'ALTELE';
+  folder: 'ACORD' | 'VENITURI' | 'BC' | 'BANCA' | 'ALTELE' | 'PROPRIU';
   bankName?: string | null;
+  folderName?: string | null;
   fileName: string;
   mimeType: string;
   fileSize: number;

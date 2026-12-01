@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useParams } from 'react-router-dom';
 import { useCrmPath } from '@/lib/crmPath';
@@ -27,6 +27,7 @@ import { ClientWorkSection } from '@/components/crm/client/ClientWorkSection';
 import { ClientCoDebtorsCard } from '@/components/crm/client/ClientCoDebtorsCard';
 import { ReferralButton } from '@/components/crm/ReferralDialog';
 import { ClientFolderCard } from '@/components/crm/client/ClientFolderCard';
+import { FileDropZone } from '@/components/crm/client/FileDropZone';
 import { Spinner, StatusPill, AcordPill, ErrorState } from './crmShared';
 import { money, dateShort, initials, creditTypeLabel, useGoBack, FOCUS_RING, bankDocsEligible, bankDocsDeadline, BANK_DOCS_POLL_MS } from './crmHelpers';
 
@@ -88,13 +89,10 @@ function CrediusForwardButton({ applicationId }: { applicationId: number }) {
 }
 
 function AnafCard({ client, userId, onChange }: { client: CrmClientDetail; userId: number; onChange: () => void }) {
-  const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
-  const onPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const upload = async ([file]: File[]) => {
+    if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) { toast.error('Documentul ANAF trebuie să fie PDF sau poză (JPG, PNG).'); return; }
     setBusy(true);
     try {
       await crmApi.uploadAnaf(userId, file);
@@ -140,14 +138,13 @@ function AnafCard({ client, userId, onChange }: { client: CrmClientDetail; userI
           ) : (
             <p className="text-sm text-slate-400">Niciun document ANAF încărcat.</p>
           )}
-          <input ref={inputRef} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*" className="hidden" onChange={onPick} />
-          <button
-            onClick={() => inputRef.current?.click()}
-            disabled={busy}
-            className="w-full rounded-xl border border-dashed border-slate-300 py-2.5 text-sm font-medium text-slate-600 hover:border-brand-primary hover:text-brand-primary disabled:opacity-50"
-          >
-            {busy ? 'Se încarcă…' : client.anafFileName ? 'Înlocuiește documentul' : 'Încarcă Situația ANAF (din SPV)'}
-          </button>
+          <FileDropZone
+            accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*"
+            busy={busy}
+            label={client.anafFileName ? 'Înlocuiește documentul' : 'Încarcă Situația ANAF (din SPV)'}
+            hint="sau trage fișierul aici"
+            onFiles={files => void upload(files)}
+          />
         </div>
       )}
     </Card>
@@ -508,10 +505,8 @@ function ClientDetail({ userId }: { userId: number }) {
               />
             </div>
           )}
-          <Card title="Dosare" icon={FolderKanban}>
-            {client.files.length === 0 ? (
-              <p className="py-4 text-center text-sm text-slate-400">Niciun dosar</p>
-            ) : (
+          {client.files.length > 0 && (
+          <Card title="Cereri de credit din site" icon={FolderKanban}>
               <div className="space-y-2">
                 {client.files.map(file => (
                   <div key={file.id} className="flex items-center justify-between rounded-xl border border-slate-100 px-4 py-3">
@@ -536,8 +531,8 @@ function ClientDetail({ userId }: { userId: number }) {
                   </div>
                 ))}
               </div>
-            )}
           </Card>
+          )}
 
         </div>
 

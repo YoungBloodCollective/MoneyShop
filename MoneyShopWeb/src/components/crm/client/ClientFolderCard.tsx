@@ -25,7 +25,8 @@ interface FolderDef {
   key: string;
   title: string;
   folder: string;
-  bankName?: string;
+  /** The bank (BANCA) or the broker's own folder name (PROPRIU). */
+  name?: string;
   items: FolderItem[];
 }
 
@@ -33,8 +34,20 @@ const ACORD_TYPES = ['id_front', 'id_back', 'selfie', 'proof_of_address', 'signa
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.xls,.xlsx,application/pdf,image/*';
 
 const size = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
-const bankKey = (name: string) => name.trim().toLowerCase();
+const nameKey = (name: string) => name.trim().toLowerCase();
 const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
+const isTyping = (el: EventTarget | null) =>
+  el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+
+/** A pasted screenshot arrives as "image.png"; give it a name that says what and when. */
+function pastedName(file: File, index: number): File {
+  if (!/^image\.(png|jpe?g|gif|webp)$/i.test(file.name)) return file;
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}-${pad(d.getMinutes())}`;
+  const ext = file.name.split('.').pop();
+  return new File([file], `Captura ${stamp}${index ? ` (${index + 1})` : ''}.${ext}`, { type: file.type });
+}
 
 /** The bank code in an agreement file type: bank_ing_consimtamant → ing; procredit_consent → procredit. */
 function bankCodeOf(fileType: string): string | null {
@@ -57,18 +70,20 @@ function upload(doc: ClientDocumentInfo): FolderItem {
 
 /**
  * "Dosarul clientului": every document of the client in one place, grouped into folders —
- * Acord, Venituri, Biroul de Credit, one folder per bank, Altele. The broker uploads into any folder, also by
- * dropping files on it, and can drag a document out to the desktop by its grip (Chrome/Edge). The file is fetched
- * only when the grip is pointed at, since every download is audited.
+ * Acord, Venituri, Biroul de Credit, the broker's own named folders, one folder per bank, Altele. The broker uploads
+ * into any folder by picking files, dropping them on it, or pasting them (Ctrl+V) into the open folder, and can drag
+ * a document out to the desktop by its grip (Chrome/Edge). The file is fetched only when the grip is pointed at,
+ * since every download is audited. A new folder (bank or own) lives on the page until its first file is added.
  */
 export function ClientFolderCard({ client, onPreview, preparingBankDocs = false }: { client: CrmClientDetail; onPreview: (s: DocumentPreviewSource) => void; preparingBankDocs?: boolean }) {
   const userId = client.userId;
   const [uploads, setUploads] = useState<ClientDocumentInfo[]>([]);
   const [extraBanks, setExtraBanks] = useState<string[]>([]);
+  const [extraOwn, setExtraOwn] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [busyFolder, setBusyFolder] = useState<string | null>(null);
-  const [addingBank, setAddingBank] = useState(false);
-  const [newBank, setNewBank] = useState('');
+  const [adding, setAdding] = useState<'bank' | 'own' | null>(null);
+  const [newName, setNewName] = useState('');
   const [catalogBanks, setCatalogBanks] = useState<string[]>([]);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const dragUrls = useRef(new Map<string, string>());
@@ -137,8 +152,8 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
     // and banks the broker just added.
     const banks = new Map<string, FolderDef>();
     const bankFolder = (name: string) => {
-      const k = bankKey(name);
-      if (!banks.has(k)) banks.set(k, { key: `BANCA:${k}`, title: name, folder: 'BANCA', bankName: name, items: [] });
+      const k = nameKey(name);
+      if (!banks.has(k)) banks.set(k, { key: `BANCA:${k}`, title: name, folder: 'BANCA', name, items: [] });
       return banks.get(k)!;
     };
     for (const c of client.acord?.bankConsents ?? []) bankFolder(BANK_NAMES[c.bankCode] ?? c.bankName);
@@ -149,6 +164,15 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
     for (const u of uploads.filter(x => x.folder === 'BANCA' && x.bankName)) bankFolder(u.bankName!).items.push(upload(u));
     for (const b of extraBanks) bankFolder(b);
 
+    const own = new Map<string, FolderDef>();
+    const ownFolder = (name: string) => {
+      const k = nameKey(name);
+      if (!own.has(k)) own.set(k, { key: `PROPRIU:${k}`, title: name, folder: 'PROPRIU', name, items: [] });
+      return own.get(k)!;
+    };
+    for (const u of uploads.filter(x => x.folder === 'PROPRIU' && x.folderName)) ownFolder(u.folderName!).items.push(upload(u));
+    for (const n of extraOwn) ownFolder(n);
+
     const altele: FolderDef = {
       key: 'ALTELE', title: 'Alte documente', folder: 'ALTELE',
       items: [
@@ -158,8 +182,9 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
       ],
     };
 
-    return [acord, venituri, bcFolder, ...[...banks.values()].sort((a, b) => a.title.localeCompare(b.title, 'ro')), altele];
-  }, [client, uploads, extraBanks, userId]);
+    const byTitle = (a: FolderDef, b: FolderDef) => a.title.localeCompare(b.title, 'ro');
+    return [acord, venituri, bcFolder, ...[...own.values()].sort(byTitle), ...[...banks.values()].sort(byTitle), altele];
+  }, [client, uploads, extraBanks, extraOwn, userId]);
 
   const total = folders.reduce((s, f) => s + f.items.length, 0);
 
@@ -174,7 +199,7 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
     let ok = 0;
     for (const file of files) {
       try {
-        const doc = await crmApi.uploadDocument(userId, file, folder.folder, folder.bankName);
+        const doc = await crmApi.uploadDocument(userId, file, folder.folder, folder.name);
         setUploads(prev => [doc, ...prev]);
         ok++;
       } catch (err) {
@@ -184,6 +209,29 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
     setBusyFolder(null);
     if (ok) toast.success(ok === 1 ? `Document adăugat în „${folder.title}”` : `${ok} documente adăugate în „${folder.title}”`);
   };
+
+  const openFolder = useRef<FolderDef | null>(null);
+  const uploadRef = useRef(uploadTo);
+  useEffect(() => {
+    openFolder.current = folders.find(f => f.key === open) ?? null;
+    uploadRef.current = uploadTo;
+  });
+
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const files = Array.from(e.clipboardData?.files ?? []);
+      if (files.length === 0 || isTyping(e.target)) return;
+      e.preventDefault();
+      const folder = openFolder.current;
+      if (!folder) {
+        toast('Deschide întâi dosarul în care vrei să lipești fișierele.', { id: 'paste-folder' });
+        return;
+      }
+      void uploadRef.current(folder, files.map(pastedName));
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []);
 
   const onFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -252,14 +300,18 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
     }
   };
 
-  const addBank = (e: React.FormEvent) => {
+  const addFolder = (e: React.FormEvent) => {
     e.preventDefault();
-    const name = newBank.trim();
-    if (!name) return;
-    if (!folders.some(f => f.bankName && bankKey(f.bankName) === bankKey(name))) setExtraBanks(b => [...b, name]);
-    setOpen(`BANCA:${bankKey(name)}`);
-    setNewBank('');
-    setAddingBank(false);
+    const name = newName.trim().slice(0, 100);
+    if (!name || !adding) return;
+    const kind = adding === 'bank' ? 'BANCA' : 'PROPRIU';
+    if (!folders.some(f => f.folder === kind && f.name && nameKey(f.name) === nameKey(name))) {
+      if (kind === 'BANCA') setExtraBanks(b => [...b, name]);
+      else setExtraOwn(o => [...o, name]);
+    }
+    setOpen(`${kind}:${nameKey(name)}`);
+    setNewName('');
+    setAdding(null);
   };
 
   const btn = `inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 ${FOCUS_RING}`;
@@ -271,8 +323,11 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
           <Folder className="h-4 w-4 text-brand-primary" />
           <h2 className="text-sm font-semibold text-slate-800">Dosarul clientului ({total})</h2>
         </div>
-        {!addingBank && (
-          <button type="button" onClick={() => setAddingBank(true)} className={btn}><FolderPlus className="h-3.5 w-3.5" /> Bancă</button>
+        {!adding && (
+          <div className="flex items-center gap-1.5">
+            <button type="button" onClick={() => setAdding('own')} className={btn}><FolderPlus className="h-3.5 w-3.5" /> Dosar nou</button>
+            <button type="button" onClick={() => setAdding('bank')} className={btn}><Landmark className="h-3.5 w-3.5" /> Bancă</button>
+          </div>
         )}
       </div>
 
@@ -283,20 +338,24 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
         </div>
       )}
 
-      {addingBank && (
-        <form onSubmit={addBank} className="mb-3 flex flex-wrap gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3">
-          <input
-            autoFocus
-            list="ms-folder-banks"
-            value={newBank}
-            onChange={e => setNewBank(e.target.value)}
-            placeholder="Ex.: Banca Transilvania"
-            aria-label="Banca pentru care faci dosar"
-            className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm"
-          />
-          <datalist id="ms-folder-banks">{catalogBanks.map(b => <option key={b} value={b} />)}</datalist>
-          <button type="submit" className="rounded-lg bg-brand-primary px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">Adaugă</button>
-          <button type="button" onClick={() => setAddingBank(false)} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-600">Renunță</button>
+      {adding && (
+        <form onSubmit={addFolder} className="mb-3 rounded-xl border border-slate-100 bg-slate-50 p-3">
+          <div className="flex flex-wrap gap-2">
+            <input
+              autoFocus
+              list={adding === 'bank' ? 'ms-folder-banks' : undefined}
+              value={newName}
+              maxLength={100}
+              onChange={e => setNewName(e.target.value)}
+              placeholder={adding === 'bank' ? 'Ex.: Banca Transilvania' : 'Ex.: Fluturași de salariu'}
+              aria-label={adding === 'bank' ? 'Banca pentru care faci dosar' : 'Numele dosarului'}
+              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm"
+            />
+            {adding === 'bank' && <datalist id="ms-folder-banks">{catalogBanks.map(b => <option key={b} value={b} />)}</datalist>}
+            <button type="submit" className="rounded-lg bg-brand-primary px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">Creează</button>
+            <button type="button" onClick={() => { setAdding(null); setNewName(''); }} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-600">Renunță</button>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">Dosarul se deschide și poți pune fișierele în el. Rămâne salvat după ce adaugi primul fișier.</p>
         </form>
       )}
 
@@ -368,9 +427,11 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
                     type="button"
                     onClick={() => pickFiles(f)}
                     disabled={busyFolder === f.key}
-                    className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-white py-2.5 text-sm font-medium text-slate-600 hover:border-brand-primary hover:text-brand-primary disabled:opacity-50 ${FOCUS_RING}`}
+                    className={`mt-2 flex w-full flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed bg-white px-4 text-sm text-slate-600 hover:border-brand-primary hover:text-brand-primary disabled:opacity-50 ${f.items.length ? 'py-3' : 'py-8'} ${dropping ? 'border-brand-primary text-brand-primary' : 'border-slate-300'} ${FOCUS_RING}`}
                   >
-                    <Upload className="h-4 w-4" /> {busyFolder === f.key ? 'Se încarcă…' : `Încarcă în „${f.title}” sau trage fișierele aici`}
+                    <Upload className="h-5 w-5" />
+                    <span className="font-medium">{busyFolder === f.key ? 'Se încarcă…' : `Încarcă în „${f.title}”`}</span>
+                    {busyFolder !== f.key && <span className="hidden text-xs text-slate-400 md:block">sau trage fișierele aici, ori lipește-le cu Ctrl+V</span>}
                   </button>
                 </div>
               )}
@@ -378,7 +439,7 @@ export function ClientFolderCard({ client, onPreview, preparingBankDocs = false 
           );
         })}
       </ul>
-      <p className="mt-2 text-xs text-slate-400">PDF, poze (și din camera telefonului), Word sau Excel, până la 20 MB fiecare. Pe calculator poți trage fișierele direct peste un dosar.</p>
+      <p className="mt-2 text-xs text-slate-400">PDF, poze (și din camera telefonului), Word sau Excel, până la 20 MB fiecare. Pe calculator poți trage fișierele direct peste un dosar sau le copiezi și le lipești (Ctrl+V) în dosarul deschis.</p>
     </div>
   );
 }
