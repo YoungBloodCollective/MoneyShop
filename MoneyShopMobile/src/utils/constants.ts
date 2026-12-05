@@ -15,7 +15,7 @@ const getApiBaseUrl = () => {
 
   // Production fallback (if not in dev mode)
   if (!__DEV__) {
-    return 'https://moneyshop20260107220205-adbnf8c7a2fec4d4.azurewebsites.net/api';
+    return 'https://moneyshop-api-eu.azurewebsites.net/api';
   }
 
   // If LOCAL_IP is set, use it (for physical devices)
